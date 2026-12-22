@@ -1,0 +1,2 @@
+{ "type": "preload-native", "name": "Plus+ Client", "author": "Plus+", "version": "0.4.0",
+  "entry": "libplusclient.so", "minecraft_versions": [] }

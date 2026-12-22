@@ -1,7 +1,5 @@
 #![cfg(target_os = "android")]
 
-mod clickgui;
-
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect};
 use jni::objects::{JObject, JString, JValue};
 use std::time::Instant;
@@ -9,6 +7,7 @@ use winit::platform::android::{activity::AndroidApp, EventLoopBuilderExtAndroid}
 
 const BLUE: Color32 = Color32::from_rgb(12, 110, 253);
 const MC: &str = "com.mojang.minecraftpe";
+const LEVI: &str = "org.levimc.launcher"; // mod cuma jalan lewat LeviLauncher
 const PLAY_STORE: &str = "com.android.vending";
 
 // Buka Minecraft hanya kalau dipasang dari Play Store
@@ -41,6 +40,13 @@ fn launch(app: &AndroidApp) -> Result<(), String> {
         if source != PLAY_STORE {
             return Ok(Err("Cuma bisa untuk Minecraft ORI dari Play Store".into()));
         }
+        let levi = env.new_string(LEVI)?;
+        let intent = env
+            .call_method(&pm, "getLaunchIntentForPackage", "(Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&levi)])?
+            .l()?;
+        if intent.is_null() {
+            return Ok(Err("LeviLauncher belum terpasang".into()));
+        }
         env.call_method(&activity, "startActivity", "(Landroid/content/Intent;)V", &[JValue::Object(&intent)])?;
         Ok(Ok(()))
     })();
@@ -58,9 +64,7 @@ struct PlusApp {
     android: AndroidApp,
     logo: egui::TextureHandle,
     start: Option<Instant>,
-    selected: usize,
     message: String,
-    gui: clickgui::ClickGui,
 }
 
 // 0 sampai 1 di antara detik a dan b, dengan gerakan halus
@@ -79,9 +83,13 @@ impl PlusApp {
             p.0 = [BLUE.r(), BLUE.g(), BLUE.b(), alpha];
         }
         let size = [img.width() as usize, img.height() as usize];
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("poppins".into(), egui::FontData::from_static(include_bytes!("../assets/Poppins.ttf")));
+        fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "poppins".into());
+        cc.egui_ctx.set_fonts(fonts);
         let color = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
         let logo = cc.egui_ctx.load_texture("logo", color, Default::default());
-        Self { android, logo, start: None, selected: 0, message: String::new(), gui: Default::default() }
+        Self { android, logo, start: None, message: String::new() }
     }
 }
 
@@ -152,38 +160,21 @@ impl eframe::App for PlusApp {
                 p.text(r.right_top() + vec2(-24.0, 20.0), Align2::RIGHT_TOP, "Player", FontId::proportional(20.0), faded(white));
                 p.text(r.right_top() + vec2(-24.0, 46.0), Align2::RIGHT_TOP, "Selamat datang!", small, faded(Color32::GRAY));
 
-                for (i, name) in ["Main", "Opsi", "Plugin"].iter().enumerate() {
-                    let y = c.y - 20.0 + i as f32 * 44.0 + (1.0 - menu) * 12.0;
-                    let area = Rect::from_min_size(pos2(r.left() + 36.0, y - 20.0), vec2(200.0, 40.0));
-                    let clicked = ui.interact(area, egui::Id::new(("menu", i)), egui::Sense::click()).clicked();
-                    if clicked && menu >= 1.0 {
-                        self.selected = i;
-                        self.message = match i {
-                            0 => launch(&self.android).err().unwrap_or_default(),
-                            1 => {
-                                self.gui.open = true;
-                                String::new()
-                            }
-                            _ => format!("{name}: segera hadir"),
-                        };
-                    }
-                    let active = self.selected == i;
-                    let shift = if active { 10.0 } else { 0.0 };
-                    if active {
-                        let a = pos2(area.left(), y - 8.0);
-                        p.add(egui::Shape::convex_polygon(vec![a, a + vec2(10.0, 8.0), a + vec2(0.0, 16.0)], faded(BLUE), egui::Stroke::NONE));
-                    }
-                    let color = if active { BLUE } else { white };
-                    p.text(pos2(area.left() + 8.0 + shift, y), Align2::LEFT_CENTER, *name, FontId::proportional(24.0), faded(color));
+                // tombol main: masuk bergeser, mengecil saat ditekan
+                let area = Rect::from_center_size(pos2(c.x, c.y + (1.0 - menu) * 30.0), vec2(230.0, 58.0));
+                let resp = ui.interact(area, egui::Id::new("main"), egui::Sense::click());
+                let press = ctx.animate_bool_with_time(resp.id, resp.is_pointer_button_down_on(), 0.1);
+                let pulse = ((t * 2.2).sin() + 1.0) / 2.0;
+                p.rect_stroke(area.expand(3.0 + 5.0 * pulse), 20.0, egui::Stroke::new(2.0, faded(BLUE).gamma_multiply(1.0 - pulse)));
+                p.rect_filled(area.shrink(3.0 * press), 16.0, faded(BLUE));
+                p.text(area.center(), Align2::CENTER_CENTER, "Main Minecraft", FontId::proportional(22.0), faded(white));
+                p.text(area.center_bottom() + vec2(0.0, 24.0), Align2::CENTER_CENTER, "Menu P+ muncul di dalam game", FontId::proportional(13.0), faded(Color32::GRAY));
+                if resp.clicked() && menu >= 1.0 {
+                    self.message = launch(&self.android).err().unwrap_or_default();
                 }
                 p.text(pos2(c.x, r.bottom() - 40.0), Align2::CENTER_CENTER, &self.message, FontId::proportional(16.0), faded(white));
             }
-            if menu >= 1.0 {
-                self.gui.show(ctx, self.logo.id());
-            }
-            if t < 5.4 {
-                ctx.request_repaint();
-            }
+            ctx.request_repaint();
         });
     }
 }

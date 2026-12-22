@@ -30,12 +30,22 @@ jobs:
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           cargo apk build --lib
+      - name: Build mod (.levipack)
+        run: |
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
+          mkdir -p client/src
+          cp Cargo-mod.toml client/Cargo.toml
+          cp manifest.json client/manifest.json
+          for f in lib ui gl; do cp mod_$f.rs client/src/$f.rs; done
+          cd client
+          cargo build --release --target aarch64-linux-android
+          zip -j ../PlusClient.levipack manifest.json target/aarch64-linux-android/release/libplusclient.so ../assets/OFL.txt
       - name: Upload ke Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "build-${{ github.run_number }}"
-          target/debug/apk/PlusClient.apk
+          target/debug/apk/PlusClient.apk PlusClient.levipack
           --title "Plus+ Client build ${{ github.run_number }}"
           --notes "Build otomatis (debug)."
           --target "${{ github.sha }}"
