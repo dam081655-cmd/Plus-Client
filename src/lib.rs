@@ -1,5 +1,7 @@
 #![cfg(target_os = "android")]
 
+mod clickgui;
+
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect};
 use jni::objects::{JObject, JString, JValue};
 use std::time::Instant;
@@ -58,6 +60,7 @@ struct PlusApp {
     start: Option<Instant>,
     selected: usize,
     message: String,
+    gui: clickgui::ClickGui,
 }
 
 // 0 sampai 1 di antara detik a dan b, dengan gerakan halus
@@ -78,7 +81,7 @@ impl PlusApp {
         let size = [img.width() as usize, img.height() as usize];
         let color = egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw());
         let logo = cc.egui_ctx.load_texture("logo", color, Default::default());
-        Self { android, logo, start: None, selected: 0, message: String::new() }
+        Self { android, logo, start: None, selected: 0, message: String::new(), gui: Default::default() }
     }
 }
 
@@ -97,6 +100,11 @@ fn background(p: &egui::Painter, r: Rect) {
 
 impl eframe::App for PlusApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(native) = ctx.native_pixels_per_point() {
+            if (ctx.pixels_per_point() - native.round()).abs() > 0.01 {
+                ctx.set_pixels_per_point(native.round());
+            }
+        }
         let t = self.start.get_or_insert_with(Instant::now).elapsed().as_secs_f32();
         egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| {
             let r = ctx.screen_rect();
@@ -150,10 +158,13 @@ impl eframe::App for PlusApp {
                     let clicked = ui.interact(area, egui::Id::new(("menu", i)), egui::Sense::click()).clicked();
                     if clicked && menu >= 1.0 {
                         self.selected = i;
-                        self.message = if i == 0 {
-                            launch(&self.android).err().unwrap_or_default()
-                        } else {
-                            format!("{name}: segera hadir")
+                        self.message = match i {
+                            0 => launch(&self.android).err().unwrap_or_default(),
+                            1 => {
+                                self.gui.open = true;
+                                String::new()
+                            }
+                            _ => format!("{name}: segera hadir"),
                         };
                     }
                     let active = self.selected == i;
@@ -166,6 +177,9 @@ impl eframe::App for PlusApp {
                     p.text(pos2(area.left() + 8.0 + shift, y), Align2::LEFT_CENTER, *name, FontId::proportional(24.0), faded(color));
                 }
                 p.text(pos2(c.x, r.bottom() - 40.0), Align2::CENTER_CENTER, &self.message, FontId::proportional(16.0), faded(white));
+            }
+            if menu >= 1.0 {
+                self.gui.show(ctx, self.logo.id());
             }
             if t < 5.4 {
                 ctx.request_repaint();

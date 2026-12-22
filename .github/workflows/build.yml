@@ -17,6 +17,15 @@ jobs:
       - name: Pasang Android platform 33
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33"
+      - name: Pasang kunci dan nomor versi
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          test -n "$SIGNING_KEY" || { echo "Secret SIGNING_KEY belum diisi"; exit 1; }
+          mkdir -p ~/.android
+          echo "$SIGNING_KEY" | base64 -d > ~/.android/debug.keystore
+          N=${{ github.run_number }}
+          sed -i "0,/^version = .*/s//version = \"0.$((4 + N / 256)).$((N % 256))\"/" Cargo.toml
       - name: Build
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
@@ -25,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "v0.1.0-${{ github.run_number }}"
+          gh release create "build-${{ github.run_number }}"
           target/debug/apk/PlusClient.apk
           --title "Plus+ Client build ${{ github.run_number }}"
           --notes "Build otomatis (debug)."
