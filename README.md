@@ -1,1 +1,3 @@
-# Plus-Client
+# Plus Client
+
+the best client bedrock
