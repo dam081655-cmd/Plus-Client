@@ -1,22 +1,29 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ekstrak project
-        run: unzip -o plus-client.zip
       - name: Siapkan Rust
         run: rustup target add aarch64-linux-android
       - name: Pasang cargo-apk
         run: cargo install cargo-apk --version 0.10.0 --locked
       - name: Build
-        working-directory: plus-client
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           cargo apk build --lib
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PlusClient-apk
-          path: plus-client/target/debug/apk/PlusClient.apk
+      - name: Upload ke Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v0.1.0-${{ github.run_number }}"
+          target/debug/apk/PlusClient.apk
+          --title "Plus+ Client build ${{ github.run_number }}"
+          --notes "Build otomatis (debug)."
+          --target "${{ github.sha }}"
